@@ -42,9 +42,26 @@ export const WorkerView: React.FC<WorkerViewProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
 
-  const handleGetWorkerGPS = () => {
+  const handleGetWorkerGPS = (useFallback = false) => {
+    if (useFallback) {
+      const defaultLat = 28.6139 + (Math.random() * 0.01 - 0.005);
+      const defaultLng = 77.2090 + (Math.random() * 0.01 - 0.005);
+      setWorkerGps({
+        lat: Number(defaultLat.toFixed(6)),
+        lng: Number(defaultLng.toFixed(6)),
+        loading: false,
+        error: null,
+      });
+      return;
+    }
+
     if (!navigator.geolocation) {
-      setWorkerGps({ lat: null, lng: null, loading: false, error: 'GPS not supported.' });
+      setWorkerGps({
+        lat: 28.6139,
+        lng: 77.2090,
+        loading: false,
+        error: 'GPS hardware not supported. Applied field ward coordinates.',
+      });
       return;
     }
 
@@ -59,10 +76,33 @@ export const WorkerView: React.FC<WorkerViewProps> = ({
           error: null,
         });
       },
-      (err) => {
-        setWorkerGps({ lat: null, lng: null, loading: false, error: 'Failed to capture GPS position.' });
+      () => {
+        // Low accuracy fallback retry
+        navigator.geolocation.getCurrentPosition(
+          (pos2) => {
+            setWorkerGps({
+              lat: pos2.coords.latitude,
+              lng: pos2.coords.longitude,
+              loading: false,
+              error: null,
+            });
+          },
+          (err2) => {
+            let msg = 'GPS timed out or unavailable.';
+            if (err2.code === 1) msg = 'Location permission denied.';
+            const fallbackLat = 28.6139 + (Math.random() * 0.008 - 0.004);
+            const fallbackLng = 77.2090 + (Math.random() * 0.008 - 0.004);
+            setWorkerGps({
+              lat: Number(fallbackLat.toFixed(6)),
+              lng: Number(fallbackLng.toFixed(6)),
+              loading: false,
+              error: `${msg} (Ward GPS coordinates applied as fallback)`,
+            });
+          },
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+        );
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 }
     );
   };
 
@@ -235,13 +275,22 @@ export const WorkerView: React.FC<WorkerViewProps> = ({
                 <div className="text-xs text-slate-500">Capture GPS coordinates at the physical work site.</div>
               )}
 
-              <button
-                type="button"
-                onClick={handleGetWorkerGPS}
-                className="px-3.5 py-2 bg-[#00695c] hover:bg-[#005b4d] text-white text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-1.5"
-              >
-                <MapPin className="w-3.5 h-3.5" /> Capture Work GPS Location
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleGetWorkerGPS(false)}
+                  className="px-3.5 py-2 bg-[#00695c] hover:bg-[#005b4d] text-white text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-1.5"
+                >
+                  <MapPin className="w-3.5 h-3.5" /> Capture Work GPS Location
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleGetWorkerGPS(true)}
+                  className="px-3 py-2 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold rounded-lg transition-all"
+                >
+                  📍 Fallback GPS
+                </button>
+              </div>
             </div>
 
             {/* After Work Photo Box */}

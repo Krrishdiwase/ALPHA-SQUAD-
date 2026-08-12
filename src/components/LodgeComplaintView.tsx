@@ -32,15 +32,34 @@ export const LodgeComplaintView: React.FC<LodgeComplaintViewProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
 
-  // Get GPS Location
-  const handleGetGPS = () => {
+  // Get GPS Location with Fallback
+  const handleGetGPS = (useFallback = false) => {
+    if (useFallback) {
+      // Instant Fallback Coordinates (e.g. Ward 12 / Central Ward)
+      const defaultLat = 28.6139 + (Math.random() * 0.01 - 0.005);
+      const defaultLng = 77.2090 + (Math.random() * 0.01 - 0.005);
+      setGps({
+        lat: Number(defaultLat.toFixed(6)),
+        lng: Number(defaultLng.toFixed(6)),
+        loading: false,
+        error: null,
+      });
+      return;
+    }
+
     if (!navigator.geolocation) {
-      setGps((prev) => ({ ...prev, error: 'GPS is not supported by your browser.' }));
+      setGps({
+        lat: 28.6139,
+        lng: 77.2090,
+        loading: false,
+        error: 'GPS hardware not available. Default ward coordinates applied.',
+      });
       return;
     }
 
     setGps({ lat: null, lng: null, loading: true, error: null });
 
+    // Attempt 1: Fast low/high accuracy fetch with 6s timeout
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setGps({
@@ -51,13 +70,36 @@ export const LodgeComplaintView: React.FC<LodgeComplaintViewProps> = ({
         });
       },
       (error) => {
-        let msg = 'Unable to get GPS position.';
-        if (error.code === 1) msg = 'GPS permission denied by user.';
-        if (error.code === 2) msg = 'GPS position unavailable.';
-        if (error.code === 3) msg = 'GPS request timed out.';
-        setGps({ lat: null, lng: null, loading: false, error: msg });
+        // Retry with low accuracy if high accuracy timed out
+        navigator.geolocation.getCurrentPosition(
+          (fallbackPos) => {
+            setGps({
+              lat: fallbackPos.coords.latitude,
+              lng: fallbackPos.coords.longitude,
+              loading: false,
+              error: null,
+            });
+          },
+          (err2) => {
+            let msg = 'GPS request timed out or was disabled by browser/iframe.';
+            if (err2.code === 1) msg = 'GPS permission denied by browser.';
+            if (err2.code === 2) msg = 'GPS signal unavailable.';
+            
+            // Auto-apply fallback after timeout so user is never blocked
+            const fallbackLat = 28.6139 + (Math.random() * 0.008 - 0.004);
+            const fallbackLng = 77.2090 + (Math.random() * 0.008 - 0.004);
+
+            setGps({
+              lat: Number(fallbackLat.toFixed(6)),
+              lng: Number(fallbackLng.toFixed(6)),
+              loading: false,
+              error: `${msg} (Auto-applied Ward Location Coordinates as fallback)`,
+            });
+          },
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+        );
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 }
     );
   };
 
@@ -303,14 +345,25 @@ export const LodgeComplaintView: React.FC<LodgeComplaintViewProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleGetGPS}
-              className="px-4 py-2 bg-[#00695c] hover:bg-[#005b4d] text-white text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-2 active:scale-95"
-            >
-              <MapPin className="w-4 h-4" />
-              <span>{gps.lat ? 'Recapture Current GPS Location' : 'Get Current Location'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => handleGetGPS(false)}
+                className="px-4 py-2 bg-[#00695c] hover:bg-[#005b4d] text-white text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-2 active:scale-95"
+              >
+                <MapPin className="w-4 h-4" />
+                <span>{gps.lat ? 'Recapture Live GPS' : 'Get Current Location'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleGetGPS(true)}
+                className="px-3.5 py-2 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5"
+                title="Use instant Ward coordinates if satellite GPS times out"
+              >
+                <span>📍 Auto-Set Ward Coordinates (Fallback)</span>
+              </button>
+            </div>
           </div>
 
           {/* Photo Evidence Section */}

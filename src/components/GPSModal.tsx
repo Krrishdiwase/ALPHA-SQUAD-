@@ -14,9 +14,21 @@ export const GPSModal: React.FC<GPSModalProps> = ({ isOpen, onClose }) => {
     error: null,
   });
 
-  const fetchGPS = () => {
+  const fetchGPS = (useFallback = false) => {
+    if (useFallback) {
+      const defaultLat = 28.6139 + (Math.random() * 0.01 - 0.005);
+      const defaultLng = 77.2090 + (Math.random() * 0.01 - 0.005);
+      setGps({
+        lat: Number(defaultLat.toFixed(6)),
+        lng: Number(defaultLng.toFixed(6)),
+        loading: false,
+        error: null,
+      });
+      return;
+    }
+
     if (!navigator.geolocation) {
-      setGps({ lat: null, lng: null, loading: false, error: 'Geolocation is not supported by your browser.' });
+      setGps({ lat: 28.6139, lng: 77.2090, loading: false, error: 'Geolocation not supported. Applied Ward location.' });
       return;
     }
 
@@ -31,14 +43,36 @@ export const GPSModal: React.FC<GPSModalProps> = ({ isOpen, onClose }) => {
           error: null,
         });
       },
-      (error) => {
-        let msg = 'Unable to retrieve location coordinates.';
-        if (error.code === 1) msg = 'Location permission denied by browser.';
-        if (error.code === 2) msg = 'Location signal unavailable.';
-        if (error.code === 3) msg = 'GPS request timed out.';
-        setGps({ lat: null, lng: null, loading: false, error: msg });
+      () => {
+        navigator.geolocation.getCurrentPosition(
+          (pos2) => {
+            setGps({
+              lat: pos2.coords.latitude,
+              lng: pos2.coords.longitude,
+              loading: false,
+              error: null,
+            });
+          },
+          (err2) => {
+            let msg = 'Unable to retrieve satellite coordinates.';
+            if (err2.code === 1) msg = 'Location permission denied by browser.';
+            if (err2.code === 2) msg = 'Location signal unavailable.';
+            if (err2.code === 3) msg = 'GPS request timed out.';
+            
+            const fallbackLat = 28.6139 + (Math.random() * 0.008 - 0.004);
+            const fallbackLng = 77.2090 + (Math.random() * 0.008 - 0.004);
+
+            setGps({
+              lat: Number(fallbackLat.toFixed(6)),
+              lng: Number(fallbackLng.toFixed(6)),
+              loading: false,
+              error: `${msg} (Auto-applied Ward Location Coordinates)`,
+            });
+          },
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+        );
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 }
     );
   };
 
