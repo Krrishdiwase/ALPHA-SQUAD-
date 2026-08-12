@@ -1,0 +1,11 @@
+{
+  "name": "Jan Shikayat Portal",
+  "description": "Government civic complaint portal for citizens, municipal workers, and government officials with GPS, camera verification, and smart priority system.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
